@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>/*LEAFLET_CSS*/</style>
+<style>
+  html, body, #map { margin: 0; padding: 0; height: 100%; width: 100%; }
+  .veh { display: flex; align-items: center; justify-content: center; border-radius: 12px; border: 2px solid #fff;
+         font: bold 11px sans-serif; color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.45); white-space: nowrap; }
+  .arrow { position: absolute; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent;
+           border-bottom: 7px solid #222; left: 50%; top: -9px; margin-left: -5px; }
+  .me { width: 16px; height: 16px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(26,115,232,.25); }
+  .popup-title { font: bold 14px sans-serif; margin-bottom: 4px; }
+  .popup-btn { display: inline-block; margin-top: 6px; padding: 6px 10px; background: #BE1E2D; color: #fff; border-radius: 6px;
+               font: 13px sans-serif; text-decoration: none; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script>/*LEAFLET_JS*/</script>
+<script>
+  var map = L.map('map', { zoomControl: false, attributionControl: true }).setView([42.6977, 23.3219], 13);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(map);
+
+  var stopsLayer = L.layerGroup().addTo(map);
+  var routeLayer = L.layerGroup().addTo(map);
+  var vehLayer = L.layerGroup().addTo(map);
+  var meMarker = null;
+  var showStops = true;
+
+  function esc(s) { return String(s || '').replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+  function report() {
+    var b = map.getBounds();
+    Android.onMove(b.getSouth(), b.getWest(), b.getNorth(), b.getEast(), map.getZoom());
+  }
+  map.on('moveend', report);
+
+  window.setStops = function (list) {
+    stopsLayer.clearLayers();
+    list.forEach(function (s) {
+      var m = L.circleMarker([s.la, s.lo], { radius: map.getZoom() >= 16 ? 7 : 5, color: '#fff', weight: 2,
+        fillColor: s.metro ? '#0B6E4F' : '#BE1E2D', fillOpacity: 1 });
+      m.bindPopup('<div class="popup-title">' + esc(s.n) + '</div>' + (s.c ? 'Code ' + esc(s.c) + '<br>' : '') +
+        '<a class="popup-btn" href="#" onclick="Android.openStop(\'' + esc(s.g) + '\');return false;">Departures</a>');
+      m.addTo(stopsLayer);
+    });
+  };
+
+  window.setVehicles = function (list) {
+    vehLayer.clearLayers();
+    list.forEach(function (v) {
+      var w = Math.max(26, 8 * String(v.s).length + 12);
+      var arrow = v.b >= 0 ? '<div class="arrow" style="transform: rotate(' + v.b + 'deg); transform-origin: 5px 18px;"></div>' : '';
+      var icon = L.divIcon({ className: '', iconSize: [w, 22], iconAnchor: [w / 2, 11],
+        html: '<div style="position:relative">' + arrow + '<div class="veh" style="background:' + v.c + ';color:' + v.tc + ';width:' + (w - 4) + 'px;height:18px">' + esc(v.s) + '</div></div>' });
+      var m = L.marker([v.la, v.lo], { icon: icon, zIndexOffset: 1000 });
+      var html = '<div class="popup-title">' + esc(v.m) + ' ' + esc(v.s) + '</div>' + (v.h ? '→ ' + esc(v.h) + '<br>' : '') +
+        (v.age != null ? '<small>' + v.age + ' s ago</small><br>' : '') +
+        (v.r ? '<a class="popup-btn" href="#" onclick="Android.openLine(' + v.r + ',\'' + esc(v.h).replace(/\\/g, '\\\\') + '\');return false;">Route</a>' : '');
+      m.bindPopup(html);
+      m.addTo(vehLayer);
+    });
+  };
+
+  window.setRoute = function (lines, color) {
+    routeLayer.clearLayers();
+    lines.forEach(function (pts, i) {
+      L.polyline(pts, { color: color, weight: i === 0 ? 5 : 4, opacity: i === 0 ? 0.85 : 0.5, dashArray: i === 0 ? null : '8 6' }).addTo(routeLayer);
+    });
+  };
+
+  window.setMe = function (la, lo) {
+    var icon = L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
+    if (meMarker) meMarker.setLatLng([la, lo]); else meMarker = L.marker([la, lo], { icon: icon, zIndexOffset: 2000 }).addTo(map);
+  };
+
+  window.centerOn = function (la, lo, z) { map.setView([la, lo], z || map.getZoom()); };
+  window.fitTo = function (s, w, n, e) { map.fitBounds([[s, w], [n, e]], { padding: [24, 24] }); };
+
+  setTimeout(function () { Android.onReady(); report(); }, 0);
+</script>
+</body>
+</html>
